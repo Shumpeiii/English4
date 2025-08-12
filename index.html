@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>英単語ボード（折りたたみ対応・iOS・並び替え）</title>
+<meta name="theme-color" content="#0f172a" />
+<style>
+  :root{ --bg:#f7f7f8; --card:#fff; --text:#111; --sub:#666; --border:#e6e6e9; --accent:#0f172a; --radius:14px; }
+  *{box-sizing:border-box}
+  body{margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; background:var(--bg); color:var(--text);}
+
+  /* === 折りたたみトップバー === */
+  .topbar{ position:sticky; top:0; z-index:20; }
+  .topbar summary{ list-style:none; }
+  .topbar-summary{
+    display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px;
+    backdrop-filter:saturate(1.2) blur(6px); background:rgba(255,255,255,.88);
+    border-bottom:1px solid var(--border); box-shadow:0 2px 6px rgba(0,0,0,.05); cursor:pointer;
+  }
+  .topbar .chev{ display:inline-block; transition:transform .18s ease; }
+  #topBar[open] .chev{ transform:rotate(0deg); }
+  #topBar:not([open]) .chev{ transform:rotate(-90deg); }
+  .topbar .controls{ border-bottom:1px solid var(--border); background:#fff; padding:12px 16px; }
+  #topBar:not([open]) .controls{ display:none; }
+  .topbar details{ position:relative; }
+  .topbar details > .topbar-summary{ position:sticky; top:0; z-index:21; }
+
+  .container{max-width:980px; margin:0 auto;}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  .title{font-weight:700}
+  .grow{flex:1 1 auto}
+  #summaryInfo{ margin-right:8px; }
+
+  /* 入力/ボタンの影＆クリック感 */
+  input[type="text"], select, textarea{
+    width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:#fff;
+    box-shadow:0 2px 4px rgba(0,0,0,.08);
+    transition:box-shadow .2s, transform .08s, background-color .08s;
+  }
+  input[type="text"]:hover, select:hover, textarea:hover{ box-shadow:0 3px 6px rgba(0,0,0,.12); }
+  input[type="text"]:focus, select:focus, textarea:focus{ outline:none; box-shadow:0 0 0 3px rgba(15,23,42,.12), 0 3px 6px rgba(0,0,0,.14); }
+  button{
+    border:1px solid var(--border); background:#fff; padding:9px 12px; border-radius:12px; cursor:pointer;
+    box-shadow:0 2px 4px rgba(0,0,0,.08);
+    transition:box-shadow .2s, transform .08s, background-color .08s;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation; user-select:none;
+  }
+  button:hover{ box-shadow:0 3px 6px rgba(0,0,0,.12); }
+  button:active{ transform:translateY(1px) scale(0.98); box-shadow:0 1px 2px rgba(0,0,0,.06); background:#f0f0f0; }
+  .btn-accent{background:var(--accent); color:#fff; border-color:var(--accent)}
+
+  .pill{font-size:12px; padding:4px 8px; border-radius:999px; border:1px solid var(--border); color:#666; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .tag{display:inline-block; font-size:11px; padding:2px 6px; margin:4px 6px 0 0; border-radius:999px; border:1px solid var(--border); color:#444; background:#fafafa; box-shadow:0 1px 2px rgba(0,0,0,.05)}
+
+  main{padding:16px}
+  .level-box{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;}
+  .level-head{display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--border); background:#fff;}
+  .list{max-height:70vh; overflow:auto; padding:8px 8px 12px}
+  .card{background:#fff; border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:8px 2px; box-shadow:0 1px 0 rgba(0,0,0,.03); cursor:pointer;}
+  .term{font-weight:700}
+  .mean{color:#666; font-size:13px}
+  .empty{color:#999; text-align:center; padding:20px}
+  .cat-head{position:sticky; top:0; z-index:1; background:#fafafa; border:1px solid var(--border); border-radius:10px; padding:6px 10px; margin:8px 2px; font-size:12px; color:#444;}
+
+  /* dialog（iOS向けポリフィル） */
+  dialog{border:none; border-radius:16px; width:min(600px,92vw); padding:0; box-shadow:0 20px 60px rgba(0,0,0,.25); background:#fff}
+  .modal-body{padding:16px}
+  .modal-foot{display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--border); background:#fafafa; border-radius:0 0 16px 16px}
+  body.no-scroll{ overflow:hidden; }
+  dialog.__polyfill{ position:fixed; inset:50% auto auto 50%; transform:translate(-50%,-50%); max-width:92vw; width:min(600px,92vw); background:#fff; border:none; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.25); z-index:10001; display:none; }
+  dialog.__polyfill[open]{ display:block; }
+  .__backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:10000; }
+</style>
+</head>
+<body>
+
+<!-- 折りたたみ式トップバー -->
+<header class="topbar">
+  <details id="topBar" open>
+    <summary class="topbar-summary">
+      <span class="title">英単語ボード</span>
+      <span class="summary-right">
+        <span id="summaryInfo" class="pill"></span>
+        <span class="chev" aria-hidden="true">▾</span>
+      </span>
+    </summary>
+
+    <div class="container row controls">
+      <div class="grow"></div>
+
+      <!-- レベル（4段階固定） -->
+      <select id="levelSelect" style="min-width:110px"></select>
+
+      <!-- カテゴリー絞り込み -->
+      <select id="catFilter" title="カテゴリー" style="min-width:160px"></select>
+
+      <!-- 表示モード -->
+      <select id="viewMode" title="表示モード" style="min-width:125px">
+        <option value="en">英語のみ</option>
+        <option value="ja">日本語のみ</option>
+        <option value="both">両方</option>
+      </select>
+
+      <!-- 並び替え -->
+      <select id="sortSelect" title="並び替え" style="min-width:170px">
+        <option value="created_desc">登録日（新しい順）</option>
+        <option value="created_asc">登録日（古い順）</option>
+        <option value="term_asc">アルファベット A→Z</option>
+        <option value="term_desc">アルファベット Z→A</option>
+        <option value="meaning_asc">意味 あ→ん</option>
+        <option value="meaning_desc">意味 ん→あ</option>
+        <option value="random">ランダム</option>
+      </select>
+
+      <label class="btn" style="display:flex;align-items:center;gap:6px">
+        <input id="groupToggle" type="checkbox"> カテゴリーでまとめる
+      </label>
+
+      <input id="search" type="text" placeholder="検索（英語 / 日本語 / カテゴリー名）" />
+      <button id="addWordBtn" class="btn-accent" type="button">＋ 追加</button>
+      <button id="exportBtn" type="button">書き出し</button>
+      <label class="btn" title="JSONを読み込み">
+        読み込み<input id="importInput" type="file" accept="application/json" hidden />
+      </label>
+    </div>
+  </details>
+</header>
+
+<main class="container">
+  <section class="level-box">
+    <div class="level-head">
+      <div id="levelTitle" class="title">Lv</div>
+      <div class="grow"></div>
+      <span id="countPill" class="pill"></span>
+    </div>
+    <div id="list" class="list"></div>
+  </section>
+  <div class="pill" style="margin-top:10px; display:inline-block;">単語をタップ → 詳細</div>
+</main>
+
+<!-- 追加ダイアログ（シンプル） -->
+<dialog id="wordDlg">
+  <div class="modal-body">
+    <h3 id="wordDlgTitle" style="margin:4px 0 8px 0">単語を追加</h3>
+    <div class="field"><label>英単語 / 熟語</label><input id="fTerm" type="text" required /></div>
+    <div class="field"><label>日本語の意味</label><input id="fMeaning" type="text" required /></div>
+    <div class="field"><label>例文（任意）</label><textarea id="fExample" placeholder="例）I had an apple for breakfast."></textarea></div>
+    <div class="row" style="gap:8px">
+      <div class="field" style="flex:1 1 40%"><label>レベル</label><select id="fLevel"></select></div>
+      <div class="field" style="flex:1 1 60%"><label>カテゴリー</label><input id="fCatsInput" type="text" placeholder="カンマ区切り（例：動詞,学校）"></div>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn-accent" id="wordSave" type="button">保存</button>
+    <button id="wordCancel" type="button">キャンセル</button>
+  </div>
+</dialog>
+
+<!-- 詳細ダイアログ -->
+<dialog id="detailDlg">
+  <div class="modal-body">
+    <div class="row" style="align-items:center">
+      <div class="title" id="dTerm" style="font-size:20px"></div>
+      <span class="pill" id="dLevelPill"></span>
+    </div>
+    <div style="margin-top:6px"><strong>意味：</strong><span id="dMeaning"></span></div>
+    <div id="dExampleWrap" style="margin-top:6px; display:none;"><strong>例文：</strong><div id="dExample" style="white-space:pre-wrap"></div></div>
+    <div style="margin-top:6px"><strong>カテゴリー：</strong><span id="dCats"></span></div>
+  </div>
+  <div class="modal-foot">
+    <button id="detailClose" type="button">閉じる</button>
+  </div>
+</dialog>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+/* ===== dialog ポリフィル（iOS対策） ===== */
+const supportsDialog = typeof HTMLDialogElement === 'function' && 'showModal' in document.createElement('dialog');
+let backdrop=null;
+function ensurePolyfill(dlg){ if(supportsDialog) return dlg; if(!dlg.classList.contains('__polyfill')) dlg.classList.add('__polyfill'); return dlg; }
+function showModalPF(dlg){ dlg=ensurePolyfill(dlg); if(supportsDialog){ dlg.showModal(); return; } if(!backdrop){ backdrop=document.createElement('div'); backdrop.className='__backdrop'; backdrop.addEventListener('click',()=>closePF(dlg)); document.body.appendChild(backdrop);} dlg.setAttribute('open',''); document.body.classList.add('no-scroll'); }
+function closePF(dlg){ dlg=ensurePolyfill(dlg); if(supportsDialog){ dlg.close(); return; } dlg.removeAttribute('open'); if(backdrop){ backdrop.remove(); backdrop=null; } document.body.classList.remove('no-scroll'); }
+
+/* ===== 保存 ===== */
+const LS_KEY = "vocab_board_foldable_v8";
+function loadState(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"null"); }catch{ return null; } }
+function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+/* ===== 状態 ===== */
+let state = loadState() || {
+  levels: ["Lv1","Lv2","Lv3","Lv4"],
+  categories: ["未分類","名詞","動詞","形容詞","副詞","イディオム"],
+  words: [], // {id, term, meaning, example?, levelName, categories:[], createdAt}
+  ui: { selectedLevel: "Lv1", viewMode: "both", catFilter: "__all", sort: "created_desc", group: false, headerOpen: true }
+};
+if(!state.ui) state.ui = { selectedLevel:"Lv1", viewMode:"both", catFilter:"__all", sort:"created_desc", group:false, headerOpen:true };
+
+/* ===== 参照 ===== */
+const $levelSelect = document.getElementById('levelSelect');
+const $catFilter  = document.getElementById('catFilter');
+const $viewMode   = document.getElementById('viewMode');
+const $sortSelect = document.getElementById('sortSelect');
+const $groupToggle= document.getElementById('groupToggle');
+const $search     = document.getElementById('search');
+const $addWordBtn = document.getElementById('addWordBtn');
+const $exportBtn  = document.getElementById('exportBtn');
+const $importInput= document.getElementById('importInput');
+const $levelTitle = document.getElementById('levelTitle');
+const $countPill  = document.getElementById('countPill');
+const $list       = document.getElementById('list');
+
+const topBar      = document.getElementById('topBar');
+const summaryInfo = document.getElementById('summaryInfo');
+
+/* ===== ダイアログ参照 ===== */
+const wordDlg     = document.getElementById('wordDlg');
+const wordDlgTitle= document.getElementById('wordDlgTitle');
+const fTerm       = document.getElementById('fTerm');
+const fMeaning    = document.getElementById('fMeaning');
+const fExample    = document.getElementById('fExample');
+const fLevel      = document.getElementById('fLevel');
+const fCatsInput  = document.getElementById('fCatsInput');
+const wordSave    = document.getElementById('wordSave');
+const wordCancel  = document.getElementById('wordCancel');
+
+const detailDlg   = document.getElementById('detailDlg');
+const dTerm       = document.getElementById('dTerm');
+const dMeaning    = document.getElementById('dMeaning');
+const dExampleWrap= document.getElementById('dExampleWrap');
+const dExample    = document.getElementById('dExample');
+const dLevelPill  = document.getElementById('dLevelPill');
+const dCats       = document.getElementById('dCats');
+
+/* ===== Utils ===== */
+const byId = (id)=> state.words.find(w=>w.id===id);
+const esc  = (s)=> (s??"").toString().replace(/[&<>"']/g,m=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[m]));
+
+/* ===== 初期復元（折りたたみ状態） ===== */
+topBar.open = !!state.ui.headerOpen;
+topBar.addEventListener('toggle', ()=>{ state.ui.headerOpen = topBar.open; saveState(); });
+
+/* ===== 初期セレクタ ===== */
+function initSelectors(){
+  // Level
+  $levelSelect.innerHTML = "";
+  state.levels.forEach(lv=>{ const o=document.createElement('option'); o.value=lv; o.textContent=lv; $levelSelect.appendChild(o); });
+  if(!state.levels.includes(state.ui.selectedLevel)) state.ui.selectedLevel = state.levels[0];
+  $levelSelect.value = state.ui.selectedLevel;
+
+  // Category filter
+  $catFilter.innerHTML="";
+  const allOpt=document.createElement('option'); allOpt.value="__all"; allOpt.textContent="カテゴリー: すべて"; $catFilter.appendChild(allOpt);
+  state.categories.forEach(cat=>{ const o=document.createElement('option'); o.value=cat; o.textContent=`カテゴリー: ${cat}`; $catFilter.appendChild(o); });
+  if(state.ui.catFilter!=="__all" && !state.categories.includes(state.ui.catFilter)) state.ui.catFilter="__all";
+  $catFilter.value = state.ui.catFilter;
+
+  // View / Sort / Group
+  $viewMode.value = state.ui.viewMode || "both";
+  $sortSelect.value = state.ui.sort || "created_desc";
+  $groupToggle.checked = !!state.ui.group;
+}
+
+/* ===== 並び替え ===== */
+function sortItems(arr){
+  const s = state.ui.sort;
+  if(s === 'random'){
+    return [...arr].sort(()=> Math.random() - 0.5);
+  }
+  if(s === 'created_desc') return [...arr].sort((a,b)=> (b.createdAt||0)-(a.createdAt||0));
+  if(s === 'created_asc')  return [...arr].sort((a,b)=> (a.createdAt||0)-(b.createdAt||0));
+  if(s === 'term_asc')     return [...arr].sort((a,b)=> a.term.localeCompare(b.term,'en',{sensitivity:'base'}));
+  if(s === 'term_desc')    return [...arr].sort((a,b)=> b.term.localeCompare(a.term,'en',{sensitivity:'base'}));
+  if(s === 'meaning_asc')  return [...arr].sort((a,b)=> (a.meaning||"").localeCompare(b.meaning||"",'ja'));
+  if(s === 'meaning_desc') return [...arr].sort((a,b)=> (b.meaning||"").localeCompare(a.meaning||"",'ja'));
+  return arr;
+}
+
+/* ===== 描画 ===== */
+function render(){
+  initSelectors();
+  const lv = state.ui.selectedLevel;
+  const cat= state.ui.catFilter;
+  const q  = ($search.value||"").trim().toLowerCase();
+  const mode = state.ui.viewMode;
+  const group = !!state.ui.group;
+
+  $levelTitle.textContent = lv + (cat!=="__all" ? `｜${cat}` : "");
+
+  let items = state.words
+    .filter(w=> w.levelName===lv)
+    .filter(w=> cat==="__all" ? true : (w.categories||[]).includes(cat))
+    .filter(w=>{
+      if(!q) return true;
+      return w.term.toLowerCase().includes(q)
+          || (w.meaning||"").toLowerCase().includes(q)
+          || (w.categories||[]).some(c=> (c||"").toLowerCase().includes(q));
+    });
+
+  items = sortItems(items);
+  $countPill.textContent = `${items.length}語`;
+  document.getElementById('summaryInfo').textContent = `${lv}｜${items.length}語`; // summaryピル更新
+
+  $list.innerHTML = "";
+
+  if(items.length===0){
+    const empty=document.createElement('div');
+    empty.className='empty';
+    empty.textContent='単語がありません';
+    $list.appendChild(empty);
+    saveState(); return;
+  }
+
+  if(!group){
+    // 混在表示
+    items.forEach(w=> appendCard(w));
+  }else{
+    // カテゴリーごと
+    const buckets = new Map();
+    items.forEach(w=>{
+      const cats = (w.categories && w.categories.length) ? w.categories : ['未分類'];
+      cats.forEach(c=>{
+        if(!buckets.has(c)) buckets.set(c,[]);
+        buckets.get(c).push(w);
+      });
+    });
+    Array.from(buckets.keys()).sort((a,b)=> a.localeCompare(b,'ja')).forEach(catName=>{
+      const head = document.createElement('div');
+      head.className='cat-head';
+      head.textContent = `カテゴリー：${catName}`;
+      $list.appendChild(head);
+      buckets.get(catName).forEach(w=> appendCard(w));
+    });
+  }
+
+  saveState();
+
+  function appendCard(w){
+    const card=document.createElement('div'); card.className='card';
+    let inner="";
+    if(mode==='en') inner = `<div class="term">${esc(w.term)}</div>`;
+    else if(mode==='ja') inner = `<div class="term">${esc(w.meaning||'')}</div>`;
+    else inner = `<div class="term">${esc(w.term)}</div><div class="mean">${esc(w.meaning||'')}</div>`;
+    const tags=(w.categories||[]).map(c=>`<span class="tag">${esc(c)}</span>`).join("");
+    card.innerHTML = inner + (tags?`<div>${tags}</div>`:"");
+    card.addEventListener('click', ()=> openDetail(w.id));
+    $list.appendChild(card);
+  }
+}
+
+/* ===== 追加 ===== */
+function populateLevelOptions(sel){
+  sel.innerHTML="";
+  state.levels.forEach(lv=>{ const o=document.createElement('option'); o.value=lv; o.textContent=lv; sel.appendChild(o); });
+}
+function openAdd(){
+  wordDlgTitle.textContent = "単語を追加";
+  populateLevelOptions(fLevel);
+  fTerm.value=""; fMeaning.value=""; fExample.value="";
+  fLevel.value = state.ui.selectedLevel || state.levels[0];
+  fCatsInput.value = "";
+  showModalPF(wordDlg);
+}
+function saveWord(){
+  const term = fTerm.value.trim();
+  const meaning = fMeaning.value.trim();
+  if(!term || !meaning){ alert("単語と意味は必須です"); return; }
+  const example = fExample.value.trim();
+  const levelName = fLevel.value;
+  const cats = (fCatsInput.value||"").split(",").map(s=>s.trim()).filter(Boolean);
+  const categories = cats.length? cats : ["未分類"];
+  // 同レベル×同単語の重複防止
+  const exists = state.words.some(w=> w.levelName===levelName && w.term.toLowerCase()===term.toLowerCase());
+  if(exists){ alert(`このレベル（${levelName}）にはすでに「${term}」があります。`); return; }
+  state.words.unshift({
+    id: crypto.randomUUID(),
+    term, meaning,
+    example: example || undefined,
+    levelName, categories,
+    createdAt: Date.now()
+  });
+  closePF(wordDlg);
+  render();
+}
+
+/* ===== 詳細 ===== */
+function openDetail(id){
+  const w = byId(id); if(!w) return;
+  dTerm.textContent = w.term;
+  dMeaning.textContent = w.meaning || "";
+  if(w.example){ dExampleWrap.style.display='block'; dExample.textContent=w.example; }
+  else{ dExampleWrap.style.display='none'; }
+  dLevelPill.textContent = w.levelName;
+  dCats.innerHTML = (w.categories||[]).map(c=>`<span class="tag">${esc(c)}</span>`).join("");
+  showModalPF(detailDlg);
+}
+
+/* ===== I/O ===== */
+$exportBtn.addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='vocab-board.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+$importInput.addEventListener('change', async (e)=>{
+  const file=e.target.files?.[0]; if(!file) return;
+  try{
+    const text=await file.text(); const data=JSON.parse(text);
+    if(!Array.isArray(data.levels)||!Array.isArray(data.words)) throw new Error();
+    state = Object.assign({ categories:["未分類"], ui:{ selectedLevel:"Lv1", viewMode:"both", catFilter:"__all", sort:"created_desc", group:false, headerOpen:true } }, data);
+    if(!Array.isArray(state.categories)) state.categories=["未分類"];
+    render(); alert('読み込みました');
+  }catch{ alert('JSONの形式が正しくありません'); }
+  e.target.value="";
+});
+
+/* ===== イベント（“反応しない”対策：DOM後に必ず登録） ===== */
+document.getElementById('addWordBtn').addEventListener('click', openAdd);
+document.getElementById('wordSave').addEventListener('click', saveWord);
+document.getElementById('wordCancel').addEventListener('click', ()=> closePF(wordDlg));
+document.getElementById('detailClose').addEventListener('click', ()=> closePF(detailDlg));
+
+document.getElementById('search').addEventListener('input', render);
+$levelSelect.addEventListener('change', ()=>{ state.ui.selectedLevel = $levelSelect.value; render(); });
+$catFilter.addEventListener('change',  ()=>{ state.ui.catFilter  = $catFilter.value; render(); });
+$viewMode.addEventListener('change',   ()=>{ state.ui.viewMode   = $viewMode.value; render(); });
+$sortSelect.addEventListener('change', ()=>{ state.ui.sort       = $sortSelect.value; render(); });
+$groupToggle.addEventListener('change',()=>{ state.ui.group      = $groupToggle.checked; render(); });
+
+/* ===== 初期描画 ===== */
+render();
+
+/* ===== PWA（manifest + SW を動的生成） ===== */
+function drawIcon(size){
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#0f172a'; ctx.fillRect(0,0,size,size);
+  const pad=size*0.16, w=size*0.68, h=size*0.68, x=pad, y=pad;
+  ctx.fillStyle='#ffffff'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#e11d48'; ctx.fillRect(x+w*0.75,y, w*0.08, h*0.55);
+  ctx.fillStyle='#dbeafe'; ctx.fillRect(x- size*0.06, y, size*0.06, h);
+  ctx.strokeStyle='#0f172a'; ctx.lineWidth=size*0.02; ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle='#94a3b8'; ctx.lineWidth=size*0.015; ctx.beginPath();
+  for(let i=1;i<=3;i++){ const yy=y+h*(i/4); ctx.moveTo(x+size*0.06,yy); ctx.lineTo(x+w-size*0.06,yy); }
+  ctx.stroke();
+  return c.toDataURL('image/png');
+}
+(function setupPWA(){
+  const icon192 = drawIcon(192), icon512 = drawIcon(512);
+  const apple = document.createElement('link'); apple.rel='apple-touch-icon'; apple.href=icon192; document.head.appendChild(apple);
+  const manifest = { name:"英単語ボード", short_name:"単語ボード", start_url:".", scope:".", display:"standalone",
+    background_color:"#ffffff", theme_color:"#0f172a",
+    icons:[ {src:icon192, sizes:"192x192", type:"image/png", purpose:"any maskable"},
+            {src:icon512, sizes:"512x512", type:"image/png", purpose:"any maskable"} ] };
+  const mblob = new Blob([JSON.stringify(manifest)], {type:"application/manifest+json"});
+  const murl  = URL.createObjectURL(mblob);
+  const link  = document.createElement('link'); link.rel='manifest'; link.href=murl; document.head.appendChild(link);
+
+  if('serviceWorker' in navigator){
+    const swCode = `
+      const CACHE_NAME = 'vocab-foldable-v8';
+      const ASSETS = ['./'];
+      self.addEventListener('install', e=>{
+        e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(ASSETS)));
+        self.skipWaiting();
+      });
+      self.addEventListener('activate', e=>{
+        e.waitUntil(caches.keys().then(keys=>Promise.all(keys.map(k=>k===CACHE_NAME?null:caches.delete(k)))));
+        self.clients.claim();
+      });
+      self.addEventListener('fetch', e=>{
+        const req=e.request; if(req.method!=='GET') return;
+        e.respondWith(
+          caches.match(req).then(cacheRes=>{
+            const fetchP = fetch(req).then(netRes=>{
+              try{ const u=new URL(req.url); if(netRes && netRes.ok && u.origin===location.origin){ caches.open(CACHE_NAME).then(c=>c.put(req, netRes.clone())); } }catch{}
+              return netRes;
+            }).catch(()=>cacheRes);
+            return cacheRes || fetchP;
+          })
+        );
+      });
+    `;
+    const blob=new Blob([swCode], {type:'text/javascript'});
+    const swUrl=URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl).catch(console.error);
+  }
+})();
+}); // DOMContentLoaded
+</script>
+</body>
+</html>
